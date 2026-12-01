@@ -228,3 +228,6 @@ week-04/chroma_db/
 
 # Agent run logs (agent.py --save): contain employee data
 *-run.txt
+
+# Week 6 working copy of the test cases (week-06/test-cases.csv is the real file)
+week-06/Pass Request Test Cases v1.numbers
