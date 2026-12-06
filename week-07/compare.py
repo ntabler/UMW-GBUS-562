@@ -198,6 +198,11 @@ def summary_from_log(models: list[str], prices: dict) -> int:
         return 1
     with LOG_FILE.open(encoding="utf-8") as f:
         records = [json.loads(line) for line in f if line.strip()]
+    for model in models:
+        print(f"\n=== {model} ===")
+        for r in records:
+            if r["model"] == model:
+                print(f"{r['case_id']} {r['result']}")
     print_summary(f"Summary (all runs in {LOG_FILE.name})", records, models, prices)
     return 0
 

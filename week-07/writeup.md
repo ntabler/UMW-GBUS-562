@@ -14,6 +14,24 @@ Model B seconds: 3.2
 
 ## Example Run
 ```
+=== claude-opus-5-5 ===
+T1 PASS
+T2 PASS
+T3 PASS
+T4 PASS
+T5 PASS
+T6 PASS
+T7 PASS
+
+=== claude-sonnet-5-5 ===
+T1 PASS
+T2 PASS
+T3 PASS
+T4 PASS
+T5 PASS
+T6 PASS
+T7 PASS
+
 === Summary (all runs in compare.jsonl) ===
 claude-opus-5-5
   Passed: 7 of 7
