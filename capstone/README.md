@@ -32,6 +32,12 @@ From the top of the repository:
 It prints JSON: `reply` (the message for the user), `actions` (each tool call and its
 result), and `changed` (whether the data changed).
 
+Every request is logged as one line of JSON (timestamp, model, input, output,
+input_tokens, output_tokens, seconds; tokens and seconds are totals across every Claude
+call for the request). Requests from this command line go to `runs/log.jsonl`; requests
+from the test programs in week-06 and week-07 go to `runs/test-log.jsonl`. Only the tool
+writes these files. The model is `claude-sonnet-5-5`, chosen in Week 7.
+
 The API key is read from `ANTHROPIC_API_KEY` if set, otherwise from `API-Key.txt` in the
 folder above the repository. It is never written to a file.
 

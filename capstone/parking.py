@@ -18,14 +18,14 @@ import json
 import os
 import sys
 import time
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 import anthropic
 
 from passes import Desk, Store, nice, parse_date
 
-MODEL = "claude-opus-5-5"
+MODEL = "claude-sonnet-5-5"  # chosen in Week 7: same quality as Opus on the tests, cheaper and faster
 MAX_TOKENS = 16000
 MAX_ROUNDS = 10
 
@@ -33,6 +33,11 @@ CAPSTONE_DIR = Path(__file__).resolve().parent
 REPO_DIR = CAPSTONE_DIR.parent
 RULES_FILE = CAPSTONE_DIR / "rules.md"
 DEFAULT_DATA = CAPSTONE_DIR / "data"
+# Every request is logged, one JSON line each. Real use (this file's command line) goes to
+# log.jsonl; requests from test programs (week-06, week-07) go to test-log.jsonl.
+# Only the tool writes these files.
+LOG_FILE = CAPSTONE_DIR / "runs" / "log.jsonl"
+TEST_LOG_FILE = CAPSTONE_DIR / "runs" / "test-log.jsonl"
 # The key file sits in the folder above the repository. It is read, never written or printed.
 KEY_FILE = REPO_DIR.parent / "API-Key.txt"
 
@@ -140,20 +145,41 @@ The parking pass rules:
 {rules}"""
 
 
+def log_run(log_file: Path, model: str, request: str, output: str, usage: dict) -> None:
+    """Append one line to the run log. The file is only ever appended to."""
+    log_file.parent.mkdir(parents=True, exist_ok=True)
+    record = {
+        "timestamp": datetime.now().isoformat(timespec="seconds"),
+        "model": model,
+        "input": request,
+        "output": output,
+        "input_tokens": usage["input_tokens"],
+        "output_tokens": usage["output_tokens"],
+        "seconds": round(usage["seconds"], 2),
+    }
+    with log_file.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+
 def handle_request(request: str, user: str, today: date, data_dir: Path,
-                   client: anthropic.Anthropic | None = None, model: str = MODEL) -> dict:
+                   client: anthropic.Anthropic | None = None, model: str = MODEL,
+                   log_file: Path = TEST_LOG_FILE) -> dict:
     """Run one request and return {"reply", "actions", "changed", "usage"}. Saves the data if it changed.
 
     usage is {"input_tokens", "output_tokens", "seconds"}, totaled across every Claude call
     for this request (thinking tokens are part of output_tokens; seconds is time spent
-    waiting on the API).
+    waiting on the API). Every request, including one that ends in an error, is logged to
+    log_file: test-log.jsonl unless the caller says otherwise (the command line uses log.jsonl).
     """
     usage = {"input_tokens": 0, "output_tokens": 0, "seconds": 0.0}
     try:
-        return _handle(request, user, today, data_dir, client, model, usage)
+        result = _handle(request, user, today, data_dir, client, model, usage)
     except ParkingError as e:
         e.usage = usage
+        log_run(log_file, model, request, f"Error: {e}", usage)
         raise
+    log_run(log_file, model, request, result["reply"], usage)
+    return result
 
 
 def _handle(request: str, user: str, today: date, data_dir: Path,
@@ -231,7 +257,7 @@ def main(argv: list[str] | None = None) -> int:
         data_dir = Path(args.data)
         if not data_dir.is_dir():
             raise ParkingError(f"Data folder not found: {data_dir}")
-        result = handle_request(args.request, args.user, today, data_dir)
+        result = handle_request(args.request, args.user, today, data_dir, log_file=LOG_FILE)
     except (ParkingError, ValueError) as e:
         print(f"Error: {e}", file=sys.stderr)
         return 1
