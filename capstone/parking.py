@@ -8,7 +8,7 @@ so Claude can answer policy questions and explain refusals.
     .venv/bin/python capstone/parking.py --user Dana --today 2026-03-02 \
         --request "I would like a pass for Tuesday March 10th"
 
-Prints JSON: {"reply": ..., "actions": [...], "changed": true|false}.
+Prints JSON: {"reply": ..., "actions": [...], "changed": true|false, "usage": {...}}.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ import argparse
 import json
 import os
 import sys
+import time
 from datetime import date
 from pathlib import Path
 
@@ -91,7 +92,12 @@ TOOLS = [
 
 
 class ParkingError(Exception):
-    """A problem that stops the assistant."""
+    """A problem that stops the assistant.
+
+    usage holds the tokens and seconds spent before the problem, so they can still be counted.
+    """
+
+    usage: dict | None = None
 
 
 def load_api_key() -> str:
@@ -135,8 +141,23 @@ The parking pass rules:
 
 
 def handle_request(request: str, user: str, today: date, data_dir: Path,
-                   client: anthropic.Anthropic | None = None) -> dict:
-    """Run one request and return {"reply", "actions", "changed"}. Saves the data if it changed."""
+                   client: anthropic.Anthropic | None = None, model: str = MODEL) -> dict:
+    """Run one request and return {"reply", "actions", "changed", "usage"}. Saves the data if it changed.
+
+    usage is {"input_tokens", "output_tokens", "seconds"}, totaled across every Claude call
+    for this request (thinking tokens are part of output_tokens; seconds is time spent
+    waiting on the API).
+    """
+    usage = {"input_tokens": 0, "output_tokens": 0, "seconds": 0.0}
+    try:
+        return _handle(request, user, today, data_dir, client, model, usage)
+    except ParkingError as e:
+        e.usage = usage
+        raise
+
+
+def _handle(request: str, user: str, today: date, data_dir: Path,
+            client: anthropic.Anthropic | None, model: str, usage: dict) -> dict:
     request = request.strip()
     if not request:
         raise ParkingError("The request is empty.")
@@ -147,9 +168,10 @@ def handle_request(request: str, user: str, today: date, data_dir: Path,
     messages = [{"role": "user", "content": f"<request>\n{request}\n</request>"}]
     actions = []
     for _ in range(MAX_ROUNDS):
+        started = time.perf_counter()
         try:
             response = client.beta.messages.create(
-                model=MODEL,
+                model=model,
                 max_tokens=MAX_TOKENS,
                 system=system_prompt(desk),
                 tools=TOOLS,
@@ -167,6 +189,10 @@ def handle_request(request: str, user: str, today: date, data_dir: Path,
             raise ParkingError(f"API error {e.status_code}: {e.message}") from None
         except anthropic.APIConnectionError:
             raise ParkingError("Could not reach the API. Check your internet connection.") from None
+        finally:
+            usage["seconds"] += time.perf_counter() - started
+        usage["input_tokens"] += response.usage.input_tokens
+        usage["output_tokens"] += response.usage.output_tokens
 
         if response.stop_reason == "refusal":
             raise ParkingError("Claude declined to answer this request.")
@@ -177,7 +203,8 @@ def handle_request(request: str, user: str, today: date, data_dir: Path,
             reply = "".join(b.text for b in response.content if b.type == "text").strip()
             if desk.changed:
                 store.save()
-            return {"reply": reply, "actions": actions, "changed": desk.changed}
+            usage["seconds"] = round(usage["seconds"], 2)
+            return {"reply": reply, "actions": actions, "changed": desk.changed, "usage": usage}
 
         results = []
         for block in response.content:
