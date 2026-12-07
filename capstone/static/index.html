@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parking Pass Assistant</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --panel: #ffffff; --ink: #1f2933; --muted: #6b7280; --line: #e3e6ea;
+    --accent: #2f5bd3; --accent-soft: #e8eefc; --ok: #1b7f4b; --ok-soft: #e6f4ec;
+    --warn: #a15c00; --warn-soft: #fdf1df; --no: #9b1c1c; --no-soft: #fbe9e9;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.5 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+  header { background: var(--panel); border-bottom: 1px solid var(--line); padding: 14px 24px;
+           display: flex; flex-wrap: wrap; gap: 16px 28px; align-items: center; }
+  header h1 { font-size: 18px; margin: 0 auto 0 0; }
+  label { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+  select, input[type=date] { font: inherit; color: var(--ink); padding: 6px 8px; border: 1px solid var(--line);
+                             border-radius: 6px; background: #fff; }
+  main { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 20px;
+         padding: 20px 24px; max-width: 1280px; margin: 0 auto; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
+  .panel h2 { font-size: 15px; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 13px; margin: 0 0 14px; }
+
+  /* conversation */
+  #chat { display: flex; flex-direction: column; height: calc(100vh - 130px); min-height: 480px; }
+  #messages { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 4px 2px 12px; }
+  .msg { max-width: 88%; padding: 10px 14px; border-radius: 12px; white-space: normal; }
+  .msg p { margin: 0 0 6px; } .msg p:last-child { margin: 0; }
+  .msg ul { margin: 4px 0 6px; padding-left: 20px; }
+  .you { align-self: flex-end; background: var(--accent); color: #fff; border-bottom-right-radius: 4px; }
+  .bot { align-self: flex-start; background: #f1f3f6; border-bottom-left-radius: 4px; }
+  .who { font-size: 12px; opacity: .8; margin-bottom: 2px; }
+  .err { align-self: flex-start; background: var(--no-soft); color: var(--no); }
+  details { margin-top: 8px; font-size: 13px; color: var(--muted); }
+  details summary { cursor: pointer; }
+  .action { margin: 6px 0 0; padding: 6px 8px; background: #fff; border: 1px solid var(--line); border-radius: 6px; }
+  .action code { color: var(--ink); }
+  .meta { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .empty { color: var(--muted); margin: auto; text-align: center; max-width: 360px; }
+  .examples { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 10px; }
+  .examples button { font: inherit; font-size: 13px; border: 1px solid var(--line); background: #fff;
+                     border-radius: 999px; padding: 4px 10px; cursor: pointer; color: var(--ink); }
+  .examples button:hover { border-color: var(--accent); color: var(--accent); }
+  form { display: flex; gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; }
+  textarea { flex: 1; font: inherit; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px;
+             resize: none; height: 46px; }
+  textarea:focus, select:focus, input:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+  button.send { font: inherit; font-weight: 600; background: var(--accent); color: #fff; border: 0;
+                border-radius: 8px; padding: 0 18px; cursor: pointer; }
+  button.send:disabled { opacity: .55; cursor: wait; }
+
+  /* calendar */
+  .cal { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .dow { font-size: 12px; color: var(--muted); text-align: center; }
+  .day { border: 1px solid var(--line); border-radius: 8px; padding: 8px; min-height: 74px; font-size: 13px; }
+  .day .d { font-weight: 600; }
+  .day .s { margin-top: 4px; font-size: 12px; }
+  .day.open .s { color: var(--ok); }
+  .day.full { background: var(--warn-soft); } .day.full .s { color: var(--warn); }
+  .day.closed { background: #f3f4f6; color: var(--muted); }
+  .day.past { opacity: .45; }
+  .day.mine { background: var(--accent-soft); border-color: var(--accent); }
+  .day.mine .s { color: var(--accent); font-weight: 600; }
+  .day.pick { cursor: pointer; }
+  .day.pick:hover, .day.pick:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); outline: none; }
+  .legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: var(--muted); margin-top: 12px; }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px;
+                         margin-right: 5px; vertical-align: -1px; border: 1px solid var(--line); }
+  .l-mine::before { background: var(--accent-soft); border-color: var(--accent) !important; }
+  .l-full::before { background: var(--warn-soft); }
+  .l-closed::before { background: #f3f4f6; }
+  .mystatus { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; }
+  .mystatus b { font-weight: 600; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Parking Pass Assistant</h1>
+  <label>Signed in as <select id="user"></select></label>
+  <label>Today <input type="date" id="today" value="2026-03-02"></label>
+</header>
+
+<main>
+  <section class="panel" id="chat">
+    <h2>Ask in plain language</h2>
+    <p class="sub">Claim, release, or check a pass, join a waitlist, or ask about the rules.</p>
+    <div id="messages">
+      <div class="empty" id="empty">
+        Try one of these:
+        <div class="examples">
+          <button type="button">Can I get a pass for next Wednesday?</button>
+          <button type="button">What passes do I have?</button>
+          <button type="button">How does the waitlist work?</button>
+          <button type="button">Please release my pass for Thursday</button>
+        </div>
+      </div>
+    </div>
+    <form id="form">
+      <textarea id="request" placeholder="e.g. Get me a pass for the next available Thursday" maxlength="2000"></textarea>
+      <button class="send" id="send" type="submit">Send</button>
+    </form>
+  </section>
+
+  <section class="panel">
+    <h2>Booking window</h2>
+    <p class="sub" id="window">Loading…</p>
+    <p class="sub">Click an open day to ask for a pass, or a full day to join its waitlist.</p>
+    <div class="cal" id="cal"></div>
+    <div class="legend">
+      <span class="l-mine">Your pass</span><span class="l-full">Full</span><span class="l-closed">Holiday, blackout, or past</span>
+    </div>
+    <div class="mystatus" id="mystatus"></div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const userSel = $("user"), todayIn = $("today"), messages = $("messages");
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+}
+
+// Replies use a little Markdown (**bold**, "- " lists). Escape first, then format.
+function formatReply(text) {
+  const lines = escapeHtml(text).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").split("\n");
+  let html = "", list = false;
+  for (const raw of lines) {
+    const line = raw.trimEnd();
+    const item = line.match(/^\s*[-*]\s+(.*)$/);
+    if (item) { if (!list) { html += "<ul>"; list = true; } html += `<li>${item[1]}</li>`; continue; }
+    if (list) { html += "</ul>"; list = false; }
+    if (line.trim()) html += `<p>${line}</p>`;
+  }
+  return html + (list ? "</ul>" : "");
+}
+
+function addMessage(cls, html) {
+  $("empty")?.remove();
+  const div = document.createElement("div");
+  div.className = "msg " + cls;
+  div.innerHTML = html;
+  messages.appendChild(div);
+  messages.scrollTop = messages.scrollHeight;
+  return div;
+}
+
+function describeAction(a) {
+  const args = Object.entries(a.input || {}).map(([k, v]) => `${k}: ${v}`).join(", ");
+  const r = a.result || {};
+  const outcome = r.result ? `${r.result}${r.reason ? " (" + r.reason + ")" : ""}`
+                : r.problem ? r.problem
+                : r.open_slots !== undefined ? `${r.open_slots} open slots`
+                : r.passes ? `passes: ${r.passes.join(", ") || "none"}` : "";
+  return `<div class="action"><code>${escapeHtml(a.tool)}(${escapeHtml(args)})</code><br>${escapeHtml(outcome)}</div>`;
+}
+
+async function loadPeople() {
+  const people = await (await fetch("/api/people")).json();
+  userSel.innerHTML = Object.entries(people)
+    .map(([name, role]) => `<option value="${escapeHtml(name)}">${escapeHtml(name)} (${escapeHtml(role)})</option>`).join("");
+}
+
+// "2026-03-18" -> "Wednesday, March 18, 2026"
+function longDate(iso) {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("en-US", {weekday: "long", month: "long", day: "numeric", year: "numeric"});
+}
+
+async function loadSchedule() {
+  const res = await fetch(`/api/schedule?user=${encodeURIComponent(userSel.value)}&today=${encodeURIComponent(todayIn.value)}`);
+  const data = await res.json();
+  if (!res.ok) { $("window").textContent = data.error; $("cal").innerHTML = ""; return; }
+  $("window").textContent = data.window;
+  let html = ["Mon", "Tue", "Wed", "Thu", "Fri"].map((d) => `<div class="dow">${d}</div>`).join("");
+  for (const week of data.weeks) for (const d of week) {
+    let cls = "day", status, prompt = "";
+    const when = longDate(d.date);
+    if (d.problem) { cls += " closed"; status = d.problem.includes("holiday") ? "Holiday" : d.problem.includes("blackout") ? "Blackout" : "Closed"; }
+    else if (d.mine) { cls += " mine"; status = "Your pass"; }
+    else if (d.taken >= d.slots) {
+      cls += " full"; status = d.waitlisted ? "Full · you're waitlisted" : `Full · ${d.waitlist_length} waiting`;
+      if (!d.waitlisted) prompt = `Please add me to the waitlist for ${when}.`;
+    }
+    else { cls += " open"; status = `${d.slots - d.taken} of ${d.slots} open`; prompt = `Can I get a pass for ${when}?`; }
+    if (d.past) { cls += " past"; prompt = ""; }
+    // Clicking an open day fills in a pass request; a full day, a waitlist request.
+    // Holidays, blackouts, past days, and days you already hold or wait on can't be picked.
+    const title = d.problem ? escapeHtml(d.problem) : prompt ? "Click to fill in: " + escapeHtml(prompt) : "";
+    const pick = prompt ? ` pick" role="button" tabindex="0" data-prompt="${escapeHtml(prompt)}` : "";
+    html += `<div class="${cls}${pick}"${title ? ` title="${title}"` : ""}><div class="d">${escapeHtml(d.label)}</div><div class="s">${escapeHtml(status)}</div></div>`;
+  }
+  $("cal").innerHTML = html;
+  $("cal").querySelectorAll(".pick").forEach((cell) => {
+    const fill = () => { $("request").value = cell.dataset.prompt; $("request").focus(); };
+    cell.addEventListener("click", fill);
+    cell.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fill(); } });
+  });
+  $("mystatus").innerHTML =
+    `<b>${escapeHtml(userSel.value)}</b> (${escapeHtml(data.role)}) · ` +
+    `Passes: ${escapeHtml(data.passes.join("; ") || "none")} · ` +
+    `Waitlist: ${escapeHtml(data.waitlist.join("; ") || "none")}`;
+}
+
+async function send(text) {
+  const btn = $("send");
+  btn.disabled = true; btn.textContent = "Working…";
+  addMessage("you", `<div class="who">${escapeHtml(userSel.value)}</div>${escapeHtml(text)}`);
+  try {
+    const res = await fetch("/api/request", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({user: userSel.value, today: todayIn.value, request: text}),
+    });
+    const data = await res.json();
+    if (!res.ok) { addMessage("err", escapeHtml(data.error || "Something went wrong.")); return; }
+    const actions = data.actions.length
+      ? `<details><summary>What it did (${data.actions.length} tool call${data.actions.length > 1 ? "s" : ""})</summary>${data.actions.map(describeAction).join("")}</details>`
+      : "";
+    const u = data.usage;
+    addMessage("bot", formatReply(data.reply) + actions +
+      `<div class="meta">${u.input_tokens + u.output_tokens} tokens · ${u.seconds}s</div>`);
+    if (data.changed) loadSchedule();
+  } catch (e) {
+    addMessage("err", "Couldn't reach the server. Is web.py still running?");
+  } finally {
+    btn.disabled = false; btn.textContent = "Send";
+  }
+}
+
+$("form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const text = $("request").value.trim();
+  if (!text || $("send").disabled) return;
+  $("request").value = "";
+  send(text);
+});
+$("request").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("form").requestSubmit(); }
+});
+document.querySelectorAll(".examples button").forEach((b) =>
+  b.addEventListener("click", () => { $("request").value = b.textContent; $("request").focus(); }));
+userSel.addEventListener("change", loadSchedule);
+todayIn.addEventListener("change", loadSchedule);
+
+function showStartHelp() {
+  const msg = "This page needs its server. In Terminal, from the repository folder, run " +
+              ".venv/bin/python capstone/web.py and then open http://localhost:8000 (not this file).";
+  $("window").textContent = msg;
+  addMessage("err", escapeHtml(msg));
+  $("send").disabled = true;
+}
+
+if (location.protocol === "file:") showStartHelp();
+else loadPeople().then(loadSchedule).catch(showStartHelp);
+</script>
+</body>
+</html>

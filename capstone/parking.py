@@ -33,8 +33,9 @@ CAPSTONE_DIR = Path(__file__).resolve().parent
 REPO_DIR = CAPSTONE_DIR.parent
 RULES_FILE = CAPSTONE_DIR / "rules.md"
 DEFAULT_DATA = CAPSTONE_DIR / "data"
-# Every request is logged, one JSON line each. Real use (this file's command line) goes to
-# log.jsonl; requests from test programs (week-06, week-07) go to test-log.jsonl.
+# Every request is logged, one JSON line each. Real use (this file's command line and the
+# web page, web.py) goes to log.jsonl; requests from test programs (week-06, week-07) go to
+# test-log.jsonl.
 # Only the tool writes these files.
 LOG_FILE = CAPSTONE_DIR / "runs" / "log.jsonl"
 TEST_LOG_FILE = CAPSTONE_DIR / "runs" / "test-log.jsonl"
