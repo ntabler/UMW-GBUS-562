@@ -21,7 +21,7 @@ waitlist.
 
 ## Demo
 
-**Demo video:** [link to your 3-5 minute narrated demo]
+**Demo video:** [Parking Pass Assistant demo](https://youtu.be/BD3whpId4jg)
 
 ![How the Parking Pass Assistant works](how-it-works.svg)
 
